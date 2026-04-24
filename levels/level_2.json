@@ -1,0 +1,82 @@
+{
+  "level_num": 2,
+  "nebula_color": [
+    255,
+    100,
+    100
+  ],
+  "bricks": [
+    {
+      "row": 0,
+      "col": 2,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 3,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 4,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 5,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 6,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 7,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 8,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 9,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 2,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 9,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 2,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 9,
+      "type": "normal",
+      "hits": 1
+    }
+  ]
+}

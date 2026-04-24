@@ -1,0 +1,250 @@
+{
+  "level_num": 8,
+  "nebula_color": [
+    150,
+    255,
+    200
+  ],
+  "bricks": [
+    {
+      "row": 0,
+      "col": 2,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 3,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 4,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 5,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 6,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 7,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 8,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 0,
+      "col": 9,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 2,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 3,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 4,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 5,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 6,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 7,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 8,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 1,
+      "col": 9,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 2,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 3,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 4,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 5,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 6,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 7,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 8,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 2,
+      "col": 9,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 2,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 3,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 4,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 5,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 6,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 7,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 8,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 3,
+      "col": 9,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 2,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 3,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 4,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 5,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 6,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 7,
+      "type": "normal",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 8,
+      "type": "explosive",
+      "hits": 1
+    },
+    {
+      "row": 4,
+      "col": 9,
+      "type": "normal",
+      "hits": 1
+    }
+  ]
+}
