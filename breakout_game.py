@@ -2393,13 +2393,22 @@ class Game:
             return
             
         replay_data = self.available_replays[self.selected_replay]
-        if self.replay_manager.load_replay(replay_data["filepath"]):
-            self.__init__()
-            self._load_level(1)
-            self.reset_balls()
-            self.paddle.x = (SCREEN_WIDTH - self.paddle.width) // 2
-            self.replay_manager.start_replay()
-            self.game_state = 'playing'
+        filepath = replay_data["filepath"]
+        
+        if not os.path.exists(filepath):
+            return
+            
+        with open(filepath, 'r', encoding='utf-8') as f:
+            saved_replay_data = json.load(f)
+        
+        self.__init__()
+        self._load_level(1)
+        self.reset_balls()
+        self.paddle.x = (SCREEN_WIDTH - self.paddle.width) // 2
+        
+        self.replay_manager.replay_data = saved_replay_data
+        self.replay_manager.start_replay()
+        self.game_state = 'playing'
             
     def _return_to_menu(self):
         self.__init__()
