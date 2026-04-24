@@ -1722,13 +1722,19 @@ class Game:
         if self.game_state != 'playing':
             return
             
-        keys = pygame.key.get_pressed()
+        keys = list(pygame.key.get_pressed())
         mouse_x, _ = pygame.mouse.get_pos()
         
         if self.replay_manager.replaying:
             frame = self.replay_manager.get_replay_frame()
             if frame:
-                keys = frame["keys"]
+                replay_keys = frame["keys"]
+                if len(replay_keys) > len(keys):
+                    keys = replay_keys
+                else:
+                    for i in range(len(replay_keys)):
+                        keys[i] = replay_keys[i]
+                        
                 mouse_x = frame["mouse_pos"][0]
                 
                 for event_data in frame["events"]:
@@ -2424,9 +2430,9 @@ def main():
         events = pygame.event.get()
         
         if not game.replay_manager.replaying and game.game_state == 'playing':
-            keys = pygame.key.get_pressed()
+            keys = list(pygame.key.get_pressed())
             mouse_pos = pygame.mouse.get_pos()
-            mouse_buttons = pygame.mouse.get_pressed()
+            mouse_buttons = list(pygame.mouse.get_pressed())
             game.replay_manager.record_frame(keys, mouse_pos, mouse_buttons, events)
         
         for event in events:
