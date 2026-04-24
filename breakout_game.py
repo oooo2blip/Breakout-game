@@ -573,7 +573,10 @@ class Brick:
             text_rect = text.get_rect(center=(w//2, h//2))
             temp_surface.blit(text, text_rect)
         elif self.type == BrickType.MOVING:
-            arrow = "→" if self.move_horizontal else "↓"
+            if self.move_horizontal:
+                arrow = "→" if self.move_direction > 0 else "←"
+            else:
+                arrow = "↓" if self.move_direction > 0 else "↑"
             text = font_tiny.render(arrow, True, WHITE)
             text_rect = text.get_rect(center=(w//2, h//2))
             temp_surface.blit(text, text_rect)
