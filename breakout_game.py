@@ -4,6 +4,7 @@ import math
 import sys
 import json
 import os
+from datetime import datetime
 
 # 初始化Pygame
 pygame.init()
@@ -20,6 +21,11 @@ BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
 GRAY = (128, 128, 128)
 DARK_GRAY = (64, 64, 64)
+LIGHT_BLUE = (100, 200, 255)
+GREEN = (100, 255, 100)
+RED = (255, 100, 100)
+YELLOW = (255, 255, 100)
+PURPLE = (200, 100, 255)
 
 # 游戏设置
 PADDLE_WIDTH = 100
@@ -33,12 +39,19 @@ BRICK_PADDING = 3
 BRICK_OFFSET_X = (SCREEN_WIDTH - (BRICK_COLS * (BRICK_WIDTH + BRICK_PADDING))) // 2
 BRICK_OFFSET_Y = 60
 
-# 关卡数据目录
+# 数据目录
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+REPLAYS_DIR = os.path.join(DATA_DIR, "replays")
+SAVE_DIR = os.path.join(DATA_DIR, "saves")
 LEVELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "levels")
 
-# 确保关卡目录存在
-if not os.path.exists(LEVELS_DIR):
-    os.makedirs(LEVELS_DIR)
+# 确保目录存在
+for dir_path in [DATA_DIR, REPLAYS_DIR, SAVE_DIR, LEVELS_DIR]:
+    if not os.path.exists(dir_path):
+        os.makedirs(dir_path)
+
+# 成就文件路径
+ACHIEVEMENTS_FILE = os.path.join(DATA_DIR, "achievements.json")
 
 # 字体
 try:
@@ -53,6 +66,332 @@ except:
     font_tiny = pygame.font.SysFont("arial", 12)
 
 
+# ==================== 成就系统 ====================
+class Achievement:
+    """成就定义"""
+    ONE_LIFE_CLEAR = "one_life_clear"  # 一命通关
+    HUNDRED_COMBO = "hundred_combo"    # 百连击
+    PERFECTIONIST = "perfectionist"    # 完美主义
+    COLLECTOR = "collector"            # 收集者
+    
+    DEFINITIONS = {
+        ONE_LIFE_CLEAR: {
+            "name": "一命通关",
+            "description": "单局仅1条命且通关",
+            "icon": "🏆"
+        },
+        HUNDRED_COMBO: {
+            "name": "百连击",
+            "description": "单次combo ≥100",
+            "icon": "🔥"
+        },
+        PERFECTIONIST: {
+            "name": "完美主义",
+            "description": "单关零失误通关",
+            "icon": "💎"
+        },
+        COLLECTOR: {
+            "name": "收集者",
+            "description": "累计拾取 50 个道具",
+            "icon": "📦"
+        }
+    }
+
+
+class AchievementManager:
+    """成就管理器"""
+    
+    def __init__(self):
+        self.achievements = {}
+        self.stats = {
+            "total_powerups": 0,
+            "max_combo": 0,
+            "current_combo": 0,
+            "level_start_lives": 0,
+            "level_mistakes": 0,
+            "game_start_lives": 0
+        }
+        self._load_achievements()
+        
+    def _load_achievements(self):
+        if os.path.exists(ACHIEVEMENTS_FILE):
+            try:
+                with open(ACHIEVEMENTS_FILE, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                    self.achievements = data.get("unlocked", {})
+                    self.stats["total_powerups"] = data.get("stats", {}).get("total_powerups", 0)
+                    self.stats["max_combo"] = data.get("stats", {}).get("max_combo", 0)
+            except:
+                self.achievements = {}
+        else:
+            self.achievements = {}
+            
+    def _save_achievements(self):
+        data = {
+            "unlocked": self.achievements,
+            "stats": {
+                "total_powerups": self.stats["total_powerups"],
+                "max_combo": self.stats["max_combo"]
+            }
+        }
+        with open(ACHIEVEMENTS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            
+    def is_unlocked(self, achievement_id):
+        return self.achievements.get(achievement_id, False)
+        
+    def unlock(self, achievement_id):
+        if not self.is_unlocked(achievement_id):
+            self.achievements[achievement_id] = True
+            self._save_achievements()
+            return True
+        return False
+        
+    def on_game_start(self, initial_lives):
+        self.stats["game_start_lives"] = initial_lives
+        self.stats["level_start_lives"] = initial_lives
+        self.stats["level_mistakes"] = 0
+        self.stats["current_combo"] = 0
+        
+    def on_level_start(self, current_lives):
+        self.stats["level_start_lives"] = current_lives
+        self.stats["level_mistakes"] = 0
+        self.stats["current_combo"] = 0
+        
+    def on_brick_hit(self):
+        self.stats["current_combo"] += 1
+        if self.stats["current_combo"] > self.stats["max_combo"]:
+            self.stats["max_combo"] = self.stats["current_combo"]
+            self._save_achievements()
+            
+        if self.stats["current_combo"] >= 100:
+            self.unlock(Achievement.HUNDRED_COMBO)
+            
+    def on_ball_lost(self):
+        self.stats["current_combo"] = 0
+        self.stats["level_mistakes"] += 1
+        
+    def on_powerup_collected(self):
+        self.stats["total_powerups"] += 1
+        self._save_achievements()
+        
+        if self.stats["total_powerups"] >= 50:
+            self.unlock(Achievement.COLLECTOR)
+            
+    def on_level_complete(self, current_lives):
+        if self.stats["level_mistakes"] == 0:
+            self.unlock(Achievement.PERFECTIONIST)
+            
+    def on_game_win(self, final_lives):
+        if self.stats["game_start_lives"] == 1 and final_lives >= 1:
+            self.unlock(Achievement.ONE_LIFE_CLEAR)
+            
+    def get_all_achievements(self):
+        result = []
+        for ach_id, info in Achievement.DEFINITIONS.items():
+            result.append({
+                "id": ach_id,
+                "name": info["name"],
+                "description": info["description"],
+                "icon": info["icon"],
+                "unlocked": self.is_unlocked(ach_id)
+            })
+        return result
+
+
+# ==================== 重玩录像系统 ====================
+class ReplayManager:
+    """重玩录像管理器"""
+    
+    def __init__(self):
+        self.recording = False
+        self.replaying = False
+        self.replay_frames = []
+        self.current_frame = 0
+        self.replay_data = None
+        self.replay_info = None
+        
+    def start_recording(self):
+        self.recording = True
+        self.replay_frames = []
+        self.replay_info = {
+            "start_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "frames": []
+        }
+        
+    def record_frame(self, keys, mouse_pos, mouse_buttons, events):
+        if not self.recording:
+            return
+            
+        frame_data = {
+            "keys": list(keys),
+            "mouse_pos": mouse_pos,
+            "mouse_buttons": list(mouse_buttons),
+            "events": []
+        }
+        
+        for event in events:
+            event_data = {
+                "type": event.type,
+                "key": getattr(event, 'key', None),
+                "button": getattr(event, 'button', None),
+                "pos": getattr(event, 'pos', None)
+            }
+            frame_data["events"].append(event_data)
+            
+        self.replay_frames.append(frame_data)
+        
+    def stop_recording(self, final_score, final_level, game_result):
+        if not self.recording:
+            return
+            
+        self.recording = False
+        self.replay_info["final_score"] = final_score
+        self.replay_info["final_level"] = final_level
+        self.replay_info["game_result"] = game_result
+        self.replay_info["frames"] = self.replay_frames
+        self.replay_info["duration_frames"] = len(self.replay_frames)
+        
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"replay_{timestamp}.json"
+        filepath = os.path.join(REPLAYS_DIR, filename)
+        
+        with open(filepath, 'w', encoding='utf-8') as f:
+            json.dump(self.replay_info, f, indent=2, ensure_ascii=False)
+            
+        return filepath
+        
+    def load_replay(self, filepath):
+        if not os.path.exists(filepath):
+            return False
+            
+        try:
+            with open(filepath, 'r', encoding='utf-8') as f:
+                self.replay_data = json.load(f)
+            return True
+        except:
+            return False
+            
+    def start_replay(self):
+        if self.replay_data is None:
+            return False
+            
+        self.replaying = True
+        self.current_frame = 0
+        return True
+        
+    def get_replay_frame(self):
+        if not self.replaying or self.replay_data is None:
+            return None
+            
+        if self.current_frame >= len(self.replay_data["frames"]):
+            return None
+            
+        frame = self.replay_data["frames"][self.current_frame]
+        self.current_frame += 1
+        return frame
+        
+    def stop_replay(self):
+        self.replaying = False
+        self.current_frame = 0
+        
+    def is_replay_finished(self):
+        if not self.replaying or self.replay_data is None:
+            return True
+        return self.current_frame >= len(self.replay_data["frames"])
+        
+    def get_available_replays(self):
+        replays = []
+        if not os.path.exists(REPLAYS_DIR):
+            return replays
+            
+        for filename in os.listdir(REPLAYS_DIR):
+            if filename.startswith("replay_") and filename.endswith(".json"):
+                filepath = os.path.join(REPLAYS_DIR, filename)
+                try:
+                    with open(filepath, 'r', encoding='utf-8') as f:
+                        data = json.load(f)
+                        replays.append({
+                            "filename": filename,
+                            "filepath": filepath,
+                            "start_time": data.get("start_time", "Unknown"),
+                            "final_score": data.get("final_score", 0),
+                            "final_level": data.get("final_level", 1),
+                            "game_result": data.get("game_result", "unknown"),
+                            "duration_frames": data.get("duration_frames", 0)
+                        })
+                except:
+                    continue
+                    
+        replays.sort(key=lambda x: x["start_time"], reverse=True)
+        return replays
+
+
+# ==================== UI组件 ====================
+class Button:
+    """按钮组件"""
+    
+    def __init__(self, x, y, width, height, text, color=LIGHT_BLUE, hover_color=(150, 220, 255)):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.text = text
+        self.color = color
+        self.hover_color = hover_color
+        self.current_color = color
+        self.hovered = False
+        
+    def update(self, mouse_pos):
+        self.hovered = self.rect.collidepoint(mouse_pos)
+        self.current_color = self.hover_color if self.hovered else self.color
+        
+    def draw(self, screen):
+        pygame.draw.rect(screen, self.current_color, self.rect, border_radius=8)
+        pygame.draw.rect(screen, WHITE, self.rect, 2, border_radius=8)
+        
+        text_surface = font_medium.render(self.text, True, WHITE)
+        text_rect = text_surface.get_rect(center=self.rect.center)
+        screen.blit(text_surface, text_rect)
+        
+    def is_clicked(self, mouse_pos, mouse_pressed):
+        return self.hovered and mouse_pressed[0]
+
+
+class AchievementCard:
+    """成就卡片"""
+    
+    def __init__(self, x, y, width, height, achievement_data):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.data = achievement_data
+        self.hovered = False
+        
+    def update(self, mouse_pos):
+        self.hovered = self.rect.collidepoint(mouse_pos)
+        
+    def draw(self, screen):
+        color = GREEN if self.data["unlocked"] else DARK_GRAY
+        border_color = WHITE if self.data["unlocked"] else GRAY
+        
+        pygame.draw.rect(screen, color, self.rect, border_radius=8)
+        pygame.draw.rect(screen, border_color, self.rect, 2, border_radius=8)
+        
+        icon_surface = font_large.render(self.data["icon"], True, WHITE)
+        icon_rect = icon_surface.get_rect(midleft=(self.rect.x + 15, self.rect.centery))
+        screen.blit(icon_surface, icon_rect)
+        
+        name_surface = font_medium.render(self.data["name"], True, WHITE)
+        name_rect = name_surface.get_rect(topleft=(self.rect.x + 70, self.rect.y + 10))
+        screen.blit(name_surface, name_rect)
+        
+        desc_surface = font_small.render(self.data["description"], True, GRAY if not self.data["unlocked"] else WHITE)
+        desc_rect = desc_surface.get_rect(topleft=(self.rect.x + 70, self.rect.y + 40))
+        screen.blit(desc_surface, desc_rect)
+        
+        if not self.data["unlocked"]:
+            lock_surface = font_large.render("🔒", True, GRAY)
+            lock_rect = lock_surface.get_rect(midright=(self.rect.right - 15, self.rect.centery))
+            screen.blit(lock_surface, lock_rect)
+
+
+# ==================== 游戏原有类 ====================
 class Star:
     """星空背景中的星星"""
     
@@ -907,6 +1246,7 @@ class LevelEditor:
             screen.blit(hits_text, (10, 35))
 
 
+# ==================== 游戏主类 ====================
 class Game:
     """游戏主类"""
     
@@ -938,7 +1278,7 @@ class Game:
         self.lives = 3
         self.level = 1
         self.max_level = 10
-        self.game_state = 'menu'
+        self.game_state = 'main_menu'
         
         self.can_shoot = False
         self.shoot_cooldown = 15
@@ -951,9 +1291,83 @@ class Game:
         self.editor = LevelEditor()
         self.transition = None
         
+        # 新系统
+        self.achievement_manager = AchievementManager()
+        self.replay_manager = ReplayManager()
+        
+        # UI状态
+        self.ui_state = 'main_menu'  # main_menu, achievements, replays
+        self.selected_replay = None
+        self.replay_scroll_offset = 0
+        
+        # 主菜单按钮
+        self._init_main_menu_buttons()
+        
+        # 成就卡片
+        self.achievement_cards = []
+        self._init_achievement_cards()
+        
+        # 重放列表
+        self.replay_buttons = []
+        self._load_replays()
+        
         self._ensure_levels_exist()
         self._load_level(1)
         
+    def _init_main_menu_buttons(self):
+        button_width = 300
+        button_height = 50
+        button_x = (SCREEN_WIDTH - button_width) // 2
+        start_y = 200
+        
+        self.main_menu_buttons = [
+            Button(button_x, start_y, button_width, button_height, "继续游戏", GREEN),
+            Button(button_x, start_y + 70, button_width, button_height, "新的游戏", LIGHT_BLUE),
+            Button(button_x, start_y + 140, button_width, button_height, "读取重玩录像", YELLOW),
+            Button(button_x, start_y + 210, button_width, button_height, "查看成就", PURPLE),
+            Button(button_x, start_y + 280, button_width, button_height, "退出游戏", RED),
+        ]
+        
+        # 返回按钮
+        self.back_button = Button(50, 50, 100, 40, "返回", GRAY)
+        
+        # 重放界面按钮
+        self.replay_back_button = Button(50, 50, 100, 40, "返回", GRAY)
+        self.play_replay_button = Button(SCREEN_WIDTH - 200, 50, 150, 40, "播放录像", GREEN)
+        
+    def _init_achievement_cards(self):
+        self.achievement_cards = []
+        achievements = self.achievement_manager.get_all_achievements()
+        card_width = 350
+        card_height = 80
+        start_x = (SCREEN_WIDTH - card_width * 2 - 30) // 2
+        start_y = 150
+        
+        for i, ach in enumerate(achievements):
+            row = i // 2
+            col = i % 2
+            x = start_x + col * (card_width + 30)
+            y = start_y + row * (card_height + 20)
+            self.achievement_cards.append(AchievementCard(x, y, card_width, card_height, ach))
+            
+    def _load_replays(self):
+        self.available_replays = self.replay_manager.get_available_replays()
+        self.replay_buttons = []
+        
+        button_width = 600
+        button_height = 60
+        start_x = (SCREEN_WIDTH - button_width) // 2
+        start_y = 150
+        
+        for i, replay in enumerate(self.available_replays):
+            y = start_y + i * (button_height + 10)
+            # 创建按钮数据
+            self.replay_buttons.append({
+                "replay": replay,
+                "rect": pygame.Rect(start_x, y, button_width, button_height),
+                "index": i
+            })
+            
     def _ensure_levels_exist(self):
         for i in range(1, self.max_level + 1):
             filepath = os.path.join(LEVELS_DIR, f"level_{i}.json")
@@ -1172,9 +1586,14 @@ class Game:
             self.game_state = 'transition'
         else:
             self.game_state = 'win'
+            if not self.replay_manager.replaying:
+                self.achievement_manager.on_game_win(self.lives)
+                self.replay_manager.stop_recording(self.score, self.level, "win")
             
     def _start_next_level(self):
+        self.achievement_manager.on_level_complete(self.lives)
         self._load_level(self.level + 1)
+        self.achievement_manager.on_level_start(self.lives)
         self.reset_balls()
         self.paddle.x = (SCREEN_WIDTH - self.paddle.width) // 2
         
@@ -1213,6 +1632,7 @@ class Game:
             if distance < BRICK_WIDTH * 2.5:
                 brick.alive = False
                 self.score += brick.score
+                self.achievement_manager.on_brick_hit()
                 self.create_explosion(brick_center_x, brick_center_y, brick.color_set[0], 10)
                 
                 if brick.type == BrickType.REWARD:
@@ -1222,6 +1642,72 @@ class Game:
                         random.choice(PowerUp.TYPES)
                     ))
                     
+    def _save_game(self):
+        save_data = {
+            'score': self.score,
+            'lives': self.lives,
+            'level': self.level,
+            'paddle_x': self.paddle.x,
+            'ball_positions': [(b.x, b.y, b.vx, b.vy, b.attached) for b in self.balls],
+            'bricks_alive': [(b.row, b.col, b.alive, b.current_hits) for b in self.bricks],
+            'can_shoot': self.can_shoot,
+            'has_shield': self.has_shield
+        }
+        
+        filepath = os.path.join(SAVE_DIR, "savegame.json")
+        with open(filepath, 'w', encoding='utf-8') as f:
+            json.dump(save_data, f, indent=2, ensure_ascii=False)
+            
+    def _load_game(self):
+        filepath = os.path.join(SAVE_DIR, "savegame.json")
+        if not os.path.exists(filepath):
+            return False
+            
+        try:
+            with open(filepath, 'r', encoding='utf-8') as f:
+                save_data = json.load(f)
+                
+            self.score = save_data.get('score', 0)
+            self.lives = save_data.get('lives', 3)
+            self.level = save_data.get('level', 1)
+            
+            self._load_level(self.level)
+            
+            paddle_x = save_data.get('paddle_x', (SCREEN_WIDTH - PADDLE_WIDTH) // 2)
+            self.paddle.x = paddle_x
+            
+            ball_data = save_data.get('ball_positions', [])
+            if ball_data:
+                self.balls = []
+                for x, y, vx, vy, attached in ball_data:
+                    ball = Ball()
+                    ball.x = x
+                    ball.y = y
+                    ball.vx = vx
+                    ball.vy = vy
+                    ball.attached = attached
+                    self.balls.append(ball)
+            else:
+                self.reset_balls()
+                
+            bricks_alive = save_data.get('bricks_alive', [])
+            for row, col, alive, current_hits in bricks_alive:
+                for brick in self.bricks:
+                    if brick.row == row and brick.col == col:
+                        brick.alive = alive
+                        brick.current_hits = current_hits
+                        break
+                        
+            self.can_shoot = save_data.get('can_shoot', False)
+            self.has_shield = save_data.get('has_shield', False)
+            
+            return True
+        except:
+            return False
+            
+    def has_save_game(self):
+        return os.path.exists(os.path.join(SAVE_DIR, "savegame.json"))
+        
     def update(self):
         for star in self.stars:
             star.update()
@@ -1239,6 +1725,25 @@ class Game:
         keys = pygame.key.get_pressed()
         mouse_x, _ = pygame.mouse.get_pos()
         
+        if self.replay_manager.replaying:
+            frame = self.replay_manager.get_replay_frame()
+            if frame:
+                keys = frame["keys"]
+                mouse_x = frame["mouse_pos"][0]
+                
+                for event_data in frame["events"]:
+                    if event_data["type"] == pygame.KEYDOWN:
+                        if event_data["key"] == pygame.K_SPACE:
+                            for ball in self.balls:
+                                ball.launch()
+                                
+            if self.replay_manager.is_replay_finished():
+                self.game_state = 'game_over'
+                self.replay_manager.stop_replay()
+                return
+        else:
+            self._save_game()
+            
         self.paddle.update(keys, mouse_x)
         self.paddle.update_widen_timer()
         
@@ -1323,6 +1828,7 @@ class Game:
                         
                     if was_destroyed:
                         self.score += brick.score
+                        self.achievement_manager.on_brick_hit()
                         self.create_explosion(
                             brick.x + brick.width//2,
                             brick.y + brick.height//2,
@@ -1373,6 +1879,7 @@ class Game:
                         
                     if was_destroyed:
                         self.score += brick.score
+                        self.achievement_manager.on_brick_hit()
                         self.create_explosion(
                             brick.x + brick.width//2,
                             brick.y + brick.height//2,
@@ -1397,6 +1904,7 @@ class Game:
                 
             if powerup.get_rect().colliderect(paddle_rect):
                 powerup.alive = False
+                self.achievement_manager.on_powerup_collected()
                 self._apply_powerup(powerup.type)
                 
     def _apply_powerup(self, p_type):
@@ -1492,8 +2000,11 @@ class Game:
         if len(self.balls) == 0 or all(b.attached for b in self.balls):
             if len(self.balls) == 0:
                 self.lives -= 1
+                self.achievement_manager.on_ball_lost()
                 if self.lives <= 0:
                     self.game_state = 'game_over'
+                    if not self.replay_manager.replaying:
+                        self.replay_manager.stop_recording(self.score, self.level, "game_over")
                 else:
                     self.reset_balls()
                     self.paddle.x = (SCREEN_WIDTH - self.paddle.width) // 2
@@ -1512,6 +2023,16 @@ class Game:
         if self.game_state == 'transition':
             self.transition.draw(screen)
             pygame.display.flip()
+            return
+            
+        if self.game_state == 'main_menu':
+            self._draw_main_menu(screen)
+            return
+        elif self.game_state == 'achievements':
+            self._draw_achievements_menu(screen)
+            return
+        elif self.game_state == 'replays':
+            self._draw_replays_menu(screen)
             return
             
         for p in self.explosion_particles:
@@ -1540,21 +2061,108 @@ class Game:
         self._draw_ui(screen)
         self.editor.draw(screen)
         
-        if self.game_state == 'menu':
-            self._draw_menu(screen)
-        elif self.game_state == 'paused':
+        if self.replay_manager.replaying:
+            self._draw_replay_indicator(screen)
+            
+        if self.game_state == 'paused':
             self._draw_paused(screen)
         elif self.game_state == 'game_over':
             self._draw_game_over(screen)
         elif self.game_state == 'win':
             self._draw_win(screen)
             
+    def _draw_main_menu(self, screen):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        title = font_large.render("🚀 太空打砖块 🚀", True, LIGHT_BLUE)
+        title_rect = title.get_rect(center=(SCREEN_WIDTH // 2, 100))
+        screen.blit(title, title_rect)
+        
+        for button in self.main_menu_buttons:
+            button.update(mouse_pos)
+            
+            if button.text == "继续游戏" and not self.has_save_game():
+                continue
+                
+            button.draw(screen)
+            
+    def _draw_achievements_menu(self, screen):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        title = font_large.render("🏆 成就系统 🏆", True, PURPLE)
+        title_rect = title.get_rect(center=(SCREEN_WIDTH // 2, 80))
+        screen.blit(title, title_rect)
+        
+        stats_text = font_small.render(
+            f"累计收集道具: {self.achievement_manager.stats['total_powerups']} | 最高连击: {self.achievement_manager.stats['max_combo']}",
+            True, GRAY
+        )
+        stats_rect = stats_text.get_rect(center=(SCREEN_WIDTH // 2, 120))
+        screen.blit(stats_text, stats_rect)
+        
+        for card in self.achievement_cards:
+            card.update(mouse_pos)
+            card.draw(screen)
+            
+        self.back_button.update(mouse_pos)
+        self.back_button.draw(screen)
+        
+    def _draw_replays_menu(self, screen):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        title = font_large.render("📼 重放录像 📼", True, YELLOW)
+        title_rect = title.get_rect(center=(SCREEN_WIDTH // 2, 80))
+        screen.blit(title, title_rect)
+        
+        if not self.available_replays:
+            no_replay_text = font_medium.render("暂无录像记录", True, GRAY)
+            no_replay_rect = no_replay_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2))
+            screen.blit(no_replay_text, no_replay_rect)
+        else:
+            for btn_data in self.replay_buttons:
+                rect = btn_data["rect"]
+                replay = btn_data["replay"]
+                is_selected = self.selected_replay == btn_data["index"]
+                
+                color = GREEN if is_selected else DARK_GRAY
+                border_color = WHITE if is_selected else GRAY
+                
+                pygame.draw.rect(screen, color, rect, border_radius=8)
+                pygame.draw.rect(screen, border_color, rect, 2, border_radius=8)
+                
+                date_text = font_small.render(f"时间: {replay['start_time']}", True, WHITE)
+                date_rect = date_text.get_rect(topleft=(rect.x + 20, rect.y + 10))
+                screen.blit(date_text, date_rect)
+                
+                info_text = font_small.render(
+                    f"得分: {replay['final_score']} | 关卡: {replay['final_level']} | 结果: {replay['game_result']}",
+                    True, GRAY
+                )
+                info_rect = info_text.get_rect(topleft=(rect.x + 20, rect.y + 35))
+                screen.blit(info_text, info_rect)
+                
+        self.replay_back_button.update(mouse_pos)
+        self.replay_back_button.draw(screen)
+        
+        if self.selected_replay is not None:
+            self.play_replay_button.update(mouse_pos)
+            self.play_replay_button.draw(screen)
+            
+    def _draw_replay_indicator(self, screen):
+        indicator = font_small.render("正在回放中... (按ESC返回)", True, YELLOW)
+        indicator_rect = indicator.get_rect(topright=(SCREEN_WIDTH - 20, 20))
+        screen.blit(indicator, indicator_rect)
+        
     def _draw_ui(self, screen):
         score_text = font_medium.render(f"得分: {self.score}", True, WHITE)
         screen.blit(score_text, (SCREEN_WIDTH - 150, 20))
         
         level_text = font_medium.render(f"关卡: {self.level}", True, WHITE)
         screen.blit(level_text, (SCREEN_WIDTH - 150, 50))
+        
+        if self.achievement_manager.stats["current_combo"] > 0:
+            combo_text = font_small.render(f"连击: {self.achievement_manager.stats['current_combo']}", True, YELLOW)
+            screen.blit(combo_text, (SCREEN_WIDTH - 150, 80))
         
         for i in range(self.lives):
             life_x = 30 + i * 35
@@ -1568,27 +2176,6 @@ class Game:
             pygame.draw.rect(screen, (80, 150, 200), (life_x, life_y + 10, 15, 8))
             pygame.draw.circle(screen, (255, 150, 0), (life_x + 7, life_y + 20), 3)
             
-    def _draw_menu(self, screen):
-        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 150))
-        screen.blit(overlay, (0, 0))
-        
-        title = font_large.render("🚀 太空打砖块 🚀", True, (100, 200, 255))
-        title_rect = title.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 3))
-        screen.blit(title, title_rect)
-        
-        subtitle = font_medium.render("按 空格键 或 点击 开始游戏", True, WHITE)
-        subtitle_rect = subtitle.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2))
-        screen.blit(subtitle, subtitle_rect)
-        
-        controls = font_small.render("控制: 鼠标/方向键 移动 | 空格 发射球", True, GRAY)
-        controls_rect = controls.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT * 2 // 3 - 30))
-        screen.blit(controls, controls_rect)
-        
-        editor_info = font_small.render("按 E 进入关卡编辑器", True, (150, 200, 255))
-        editor_info_rect = editor_info.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT * 2 // 3 + 20))
-        screen.blit(editor_info, editor_info_rect)
-        
     def _draw_paused(self, screen):
         overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 150))
@@ -1607,7 +2194,8 @@ class Game:
         overlay.fill((0, 0, 0, 180))
         screen.blit(overlay, (0, 0))
         
-        text = font_large.render("游戏结束", True, (255, 100, 100))
+        title = "游戏结束" if not self.replay_manager.replaying else "回放结束"
+        text = font_large.render(title, True, RED)
         text_rect = text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 3))
         screen.blit(text, text_rect)
         
@@ -1619,7 +2207,7 @@ class Game:
         level_rect = level_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 40))
         screen.blit(level_text, level_rect)
         
-        restart = font_medium.render("按 空格键 重新开始", True, GRAY)
+        restart = font_medium.render("按 空格键 返回主菜单", True, GRAY)
         restart_rect = restart.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT * 2 // 3))
         screen.blit(restart, restart_rect)
         
@@ -1628,7 +2216,7 @@ class Game:
         overlay.fill((0, 0, 0, 180))
         screen.blit(overlay, (0, 0))
         
-        text = font_large.render("🎉 恭喜通关! 🎉", True, (100, 255, 150))
+        text = font_large.render("🎉 恭喜通关! 🎉", True, GREEN)
         text_rect = text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 3))
         screen.blit(text, text_rect)
         
@@ -1636,11 +2224,21 @@ class Game:
         score_rect = score_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2))
         screen.blit(score_text, score_rect)
         
-        restart = font_medium.render("按 空格键 重新开始", True, GRAY)
+        restart = font_medium.render("按 空格键 返回主菜单", True, GRAY)
         restart_rect = restart.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT * 2 // 3))
         screen.blit(restart, restart_rect)
         
     def handle_event(self, event):
+        mouse_pos = pygame.mouse.get_pos()
+        mouse_pressed = pygame.mouse.get_pressed()
+        
+        if self.game_state == 'main_menu':
+            return self._handle_main_menu_event(event, mouse_pos, mouse_pressed)
+        elif self.game_state == 'achievements':
+            return self._handle_achievements_event(event, mouse_pos, mouse_pressed)
+        elif self.game_state == 'replays':
+            return self._handle_replays_event(event, mouse_pos, mouse_pressed)
+            
         if self.editor.active:
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_e:
@@ -1677,16 +2275,21 @@ class Game:
                 
             return True
             
+        if self.replay_manager.replaying:
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self.replay_manager.stop_replay()
+                    self.game_state = 'main_menu'
+            elif event.type == pygame.QUIT:
+                return False
+            return True
+            
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_SPACE:
-                if self.game_state == 'menu':
-                    self.game_state = 'playing'
-                elif self.game_state == 'game_over':
-                    self.__init__()
-                    self.game_state = 'playing'
+                if self.game_state == 'game_over':
+                    self._return_to_menu()
                 elif self.game_state == 'win':
-                    self.__init__()
-                    self.game_state = 'playing'
+                    self._return_to_menu()
                 elif self.game_state == 'playing':
                     for ball in self.balls:
                         ball.launch()
@@ -1704,9 +2307,7 @@ class Game:
                 return False
                 
         elif event.type == pygame.MOUSEBUTTONDOWN:
-            if self.game_state == 'menu':
-                self.game_state = 'playing'
-            elif self.game_state == 'playing':
+            if self.game_state == 'playing':
                 for ball in self.balls:
                     ball.launch()
                     
@@ -1714,6 +2315,95 @@ class Game:
             return False
             
         return True
+        
+    def _handle_main_menu_event(self, event, mouse_pos, mouse_pressed):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for button in self.main_menu_buttons:
+                button.update(mouse_pos)
+                if button.hovered:
+                    if button.text == "继续游戏" and self.has_save_game():
+                        self._start_game(load_save=True)
+                    elif button.text == "新的游戏":
+                        self._start_game(load_save=False)
+                    elif button.text == "读取重玩录像":
+                        self._load_replays()
+                        self.game_state = 'replays'
+                    elif button.text == "查看成就":
+                        self._init_achievement_cards()
+                        self.game_state = 'achievements'
+                    elif button.text == "退出游戏":
+                        return False
+                        
+        elif event.type == pygame.QUIT:
+            return False
+            
+        return True
+        
+    def _handle_achievements_event(self, event, mouse_pos, mouse_pressed):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.back_button.update(mouse_pos)
+            if self.back_button.hovered:
+                self.game_state = 'main_menu'
+        elif event.type == pygame.QUIT:
+            return False
+        return True
+        
+    def _handle_replays_event(self, event, mouse_pos, mouse_pressed):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.replay_back_button.update(mouse_pos)
+            if self.replay_back_button.hovered:
+                self.game_state = 'main_menu'
+                return True
+                
+            if self.selected_replay is not None:
+                self.play_replay_button.update(mouse_pos)
+                if self.play_replay_button.hovered:
+                    self._start_replay()
+                    return True
+                
+            for btn_data in self.replay_buttons:
+                if btn_data["rect"].collidepoint(mouse_pos):
+                    self.selected_replay = btn_data["index"]
+                    return True
+                    
+        elif event.type == pygame.QUIT:
+            return False
+        return True
+        
+    def _start_game(self, load_save=False):
+        self.__init__()
+        
+        if load_save and self._load_game():
+            pass
+        else:
+            self.score = 0
+            self.lives = 3
+            self.level = 1
+            self._load_level(1)
+            self.reset_balls()
+            self.paddle.x = (SCREEN_WIDTH - self.paddle.width) // 2
+            
+        self.achievement_manager.on_game_start(self.lives)
+        self.achievement_manager.on_level_start(self.lives)
+        self.replay_manager.start_recording()
+        self.game_state = 'playing'
+        
+    def _start_replay(self):
+        if self.selected_replay is None or self.selected_replay >= len(self.available_replays):
+            return
+            
+        replay_data = self.available_replays[self.selected_replay]
+        if self.replay_manager.load_replay(replay_data["filepath"]):
+            self.__init__()
+            self._load_level(1)
+            self.reset_balls()
+            self.paddle.x = (SCREEN_WIDTH - self.paddle.width) // 2
+            self.replay_manager.start_replay()
+            self.game_state = 'playing'
+            
+    def _return_to_menu(self):
+        self.__init__()
+        self.game_state = 'main_menu'
 
 
 def main():
@@ -1722,7 +2412,15 @@ def main():
     
     running = True
     while running:
-        for event in pygame.event.get():
+        events = pygame.event.get()
+        
+        if not game.replay_manager.replaying and game.game_state == 'playing':
+            keys = pygame.key.get_pressed()
+            mouse_pos = pygame.mouse.get_pos()
+            mouse_buttons = pygame.mouse.get_pressed()
+            game.replay_manager.record_frame(keys, mouse_pos, mouse_buttons, events)
+        
+        for event in events:
             if not game.handle_event(event):
                 running = False
                 
