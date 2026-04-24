@@ -112,7 +112,7 @@ class Paddle:
         self.direction = 0
         self.flame_particles = []
         self.original_width = self.width
-        self.width_timer = 0
+        self.is_widened = False
         
     def update(self, keys, mouse_x):
         # 键盘控制
@@ -139,14 +139,35 @@ class Paddle:
         if self.x > SCREEN_WIDTH - self.width:
             self.x = SCREEN_WIDTH - self.width
             
-        # 宽度计时器
-        if self.width_timer > 0:
-            self.width_timer -= 1
-            if self.width_timer <= 0:
-                self.width = self.original_width
-                
         # 更新尾焰粒子
         self._update_flame()
+        
+    def widen(self, duration=600):
+        if not self.is_widened:
+            old_width = self.width
+            self.width = self.original_width * 1.8
+            # 调整位置以保持中心不变
+            width_diff = self.width - old_width
+            self.x -= width_diff / 2
+            self.is_widened = True
+            self.widen_timer = duration
+            
+    def update_widen_timer(self):
+        if self.is_widened and hasattr(self, 'widen_timer'):
+            self.widen_timer -= 1
+            if self.widen_timer <= 0:
+                self.reset_width()
+                
+    def reset_width(self):
+        if self.is_widened:
+            old_width = self.width
+            self.width = self.original_width
+            # 调整位置以保持中心不变
+            width_diff = self.width - old_width
+            self.x -= width_diff / 2
+            self.is_widened = False
+            if hasattr(self, 'widen_timer'):
+                del self.widen_timer
         
     def _update_flame(self):
         # 生成尾焰粒子
@@ -184,10 +205,6 @@ class Paddle:
             if not p.is_alive():
                 self.flame_particles.remove(p)
                 
-    def widen(self, duration=600):
-        self.width = self.original_width * 1.8
-        self.width_timer = duration
-        
     def draw(self, screen):
         # 绘制尾焰粒子
         for p in self.flame_particles:
@@ -582,8 +599,9 @@ class Game:
         self.game_state = 'menu'  # menu, playing, paused, game_over, win
         
         self.can_shoot = False
-        self.shoot_timer = 0
         self.shoot_cooldown = 15
+        self.shoot_cooldown_timer = 0
+        self.shoot_duration_timer = 0
         
         self._create_bricks()
         
@@ -638,16 +656,25 @@ class Game:
         # 更新挡板
         self.paddle.update(keys, mouse_x)
         
+        # 更新加宽计时器
+        self.paddle.update_widen_timer()
+        
+        # 更新射击模式计时器
+        if self.can_shoot:
+            self.shoot_duration_timer -= 1
+            if self.shoot_duration_timer <= 0:
+                self.can_shoot = False
+        
         # 射击
         if self.can_shoot:
-            self.shoot_timer -= 1
-            if self.shoot_timer <= 0:
+            self.shoot_cooldown_timer -= 1
+            if self.shoot_cooldown_timer <= 0:
                 if keys[pygame.K_SPACE]:
                     self.bullets.append(Bullet(
                         self.paddle.x + self.paddle.width // 2 - 2,
                         self.paddle.y
                     ))
-                    self.shoot_timer = self.shoot_cooldown
+                    self.shoot_cooldown_timer = self.shoot_cooldown
                     
         # 更新子弹
         for bullet in self.bullets[:]:
@@ -785,25 +812,89 @@ class Game:
                 self._apply_powerup(powerup.type)
                 
     def _apply_powerup(self, p_type):
+        # 获取挡板位置用于视觉反馈
+        paddle_center_x = self.paddle.x + self.paddle.width // 2
+        paddle_center_y = self.paddle.y + self.paddle.height // 2
+        
         if p_type == 'widen':
-            self.paddle.widen()
+            self.paddle.widen(duration=600)
+            # 添加加宽的视觉反馈（绿色粒子）
+            self._create_powerup_effect(paddle_center_x, paddle_center_y, (0, 255, 100))
+            
         elif p_type == 'multiball':
-            # 复制现有的球
-            new_balls = []
-            for ball in self.balls:
-                if not ball.attached:
+            # 检查是否有已发射的球
+            active_balls = [b for b in self.balls if not b.attached]
+            
+            if active_balls:
+                # 从现有的活动球复制
+                new_balls = []
+                for ball in active_balls:
+                    # 创建2个新球，角度略有不同
+                    for i in range(2):
+                        new_ball = Ball()
+                        new_ball.x = ball.x
+                        new_ball.y = ball.y
+                        # 随机角度偏移
+                        angle_offset = random.uniform(-math.pi / 6, math.pi / 6)
+                        current_angle = math.atan2(ball.vy, ball.vx)
+                        new_angle = current_angle + angle_offset
+                        new_ball.vx = ball.speed * math.cos(new_angle)
+                        new_ball.vy = ball.speed * math.sin(new_angle)
+                        new_ball.speed = ball.speed
+                        new_ball.attached = False
+                        new_balls.append(new_ball)
+                self.balls.extend(new_balls)
+            else:
+                # 如果没有活动的球，从挡板创建多个球
+                # 先确保至少有一个球
+                if not self.balls:
+                    self.balls = [Ball()]
+                    self.balls[0].x = self.paddle.x + self.paddle.width // 2
+                    self.balls[0].y = self.paddle.y - self.balls[0].radius - 5
+                
+                # 从挡板位置创建多个球，不同角度
+                base_x = self.paddle.x + self.paddle.width // 2
+                base_y = self.paddle.y - BALL_RADIUS - 5
+                base_speed = 5.0
+                
+                # 清除现有的 attached 球
+                self.balls = []
+                
+                # 创建3个不同角度的球
+                angles = [-math.pi / 3, -math.pi / 2, -2 * math.pi / 3]
+                for angle in angles:
                     new_ball = Ball()
-                    new_ball.x = ball.x
-                    new_ball.y = ball.y
-                    new_ball.vx = ball.vx * random.choice([0.8, 1.2])
-                    new_ball.vy = ball.vy
-                    new_ball.speed = ball.speed
+                    new_ball.x = base_x
+                    new_ball.y = base_y
+                    new_ball.vx = base_speed * math.cos(angle)
+                    new_ball.vy = base_speed * math.sin(angle)
+                    new_ball.speed = base_speed
                     new_ball.attached = False
-                    new_balls.append(new_ball)
-            self.balls.extend(new_balls)
+                    self.balls.append(new_ball)
+            
+            # 添加多球的视觉反馈（黄色粒子）
+            self._create_powerup_effect(paddle_center_x, paddle_center_y, (255, 200, 0))
+            
         elif p_type == 'bullet':
             self.can_shoot = True
-            self.shoot_timer = 0
+            self.shoot_duration_timer = 600  # 10秒持续时间
+            self.shoot_cooldown_timer = 0
+            # 添加子弹的视觉反馈（红色粒子）
+            self._create_powerup_effect(paddle_center_x, paddle_center_y, (255, 50, 50))
+            
+    def _create_powerup_effect(self, x, y, color):
+        # 创建道具拾取的粒子特效
+        for _ in range(20):
+            particle = Particle(x, y, color)
+            angle = random.uniform(0, 2 * math.pi)
+            speed = random.uniform(2, 6)
+            particle.vx = math.cos(angle) * speed
+            particle.vy = math.sin(angle) * speed
+            particle.size = random.uniform(3, 8)
+            particle.life = random.randint(30, 60)
+            particle.max_life = particle.life
+            particle.gravity = 0.05
+            self.explosion_particles.append(particle)
             
     def _check_game_state(self):
         # 检查球是否掉落
